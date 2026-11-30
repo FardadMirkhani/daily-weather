@@ -1,0 +1,37 @@
+name: Route alert text
+
+# Started by the winter-route bot (AWS Lambda) when a truck enters a no-go or winter-closed route.
+# It texts the driver and the EZ Texting "management" group through the EZ Texting website,
+# the same way the daily weather text is sent. The input is sealed, so nothing private shows here.
+
+on:
+  workflow_dispatch:
+    inputs:
+      payload:
+        description: "Sealed alert from the winter-route bot"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: route-alert
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pillow playwright && python -m playwright install --with-deps chromium >/dev/null
+      - name: Send texts
+        env:
+          EZ_USER: ${{ secrets.EZ_USER }}
+          EZ_PASS: ${{ secrets.EZ_PASS }}
+          ALERT_KEY: ${{ secrets.ALERT_KEY }}
+          PAYLOAD: ${{ github.event.inputs.payload }}
+        run: python scripts/route_alert.py
