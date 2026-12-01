@@ -1,19 +1,11 @@
-"""Read-only look at the EZ Texting contacts API. Shapes go to the log, contents to out/ (encrypted)."""
-import json, os, urllib.error, urllib.request
-os.makedirs("out", exist_ok=True)
-import send
-G = "34351329003"
-def get(path):
-    req = urllib.request.Request(send.API + path, headers={"Authorization": "Bearer " + send.token(), "Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return r.status, json.loads(r.read() or b"{}")
-    except urllib.error.HTTPError as e:
-        return e.code, e.read().decode()[:300]
-for i, p in enumerate(["/contact-groups", f"/contact-groups/{G}", f"/contacts?groupIds={G}&size=200",
-                       f"/contacts?groupId={G}&size=200", f"/contact-groups/{G}/contacts?size=200", "/contacts?size=5"]):
-    st, d = get(p)
-    shape = (list(d.keys()) if isinstance(d, dict) else type(d).__name__) if not isinstance(d, str) else d[:200]
-    n = len(d.get("content", d.get("items", []))) if isinstance(d, dict) else None
-    print(p, st, shape, "items:", n, "total:", d.get("totalElements", d.get("total")) if isinstance(d, dict) else None)
-    json.dump(d, open(f"out/probe-{i}.json", "w"))
+"""Write test of the EZ Texting contacts API with a fake number (555-555-0100): create in Drivers, read, delete."""
+import os, sys
+sys.argv = ["x"]
+import driver_sync_api as s
+ph = "5555550100"
+print("create:", s.add_contact(ph, "Test", "Sync"))
+st, c = s.ez("GET", f"/contacts/{ph}")
+print("lookup:", st, "in Drivers:", any(str(g.get("id")) == s.GROUP_ID for g in (c.get("groups") or [])) if st == 200 else c)
+print("remove:", s.remove_contact(ph, c if st == 200 else {}))
+st, _ = s.ez("GET", f"/contacts/{ph}")
+print("after delete lookup:", st)
