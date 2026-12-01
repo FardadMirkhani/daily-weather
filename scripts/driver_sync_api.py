@@ -82,24 +82,17 @@ def ez_drivers():
         page += 1
 
 def add_contact(ph, first, last):
-    st, d = ez("POST", "/contacts", {"phoneNumber": ph, "firstName": first, "lastName": last, "groupIds": [GROUP_ID]})
-    if st in (200, 201):
-        return "created"
-    # already a contact (maybe in another group): add Drivers to its groups
-    st2, c = ez("GET", f"/contacts/{ph}")
+    st, d = ez("POST", "/contacts", {"phoneNumber": ph, "firstName": first, "lastName": last})
+    created = st in (200, 201)
+    st2, d2 = ez("POST", f"/contact-groups/{GROUP_ID}/contacts?phoneNumbers={ph}")  # also works for an existing contact
     if st2 != 200:
-        raise RuntimeError(f"add {ph[-4:]}: create {st} {d}; lookup {st2}")
-    groups = sorted({str(g["id"]) for g in c.get("groups") or []} | {GROUP_ID})
-    st3, d3 = ez("PUT", f"/contacts/{ph}", {"firstName": first or c.get("firstName"), "lastName": last or c.get("lastName"), "groupIds": groups})
-    if st3 not in (200, 201, 204):
-        raise RuntimeError(f"add {ph[-4:]}: update {st3} {d3}")
-    return "added to group"
+        raise RuntimeError(f"add {ph[-4:]}: create {st}, group add {st2} {d2}")
+    return "created" if created else "existing contact added to Drivers"
 
 def remove_contact(ph, c):
-    other = [str(g["id"]) for g in c.get("groups") or [] if str(g["id"]) != GROUP_ID]
-    if other:
-        st, d = ez("PUT", f"/contacts/{ph}", {"firstName": c.get("firstName"), "lastName": c.get("lastName"), "groupIds": other})
-        what = "taken out of Drivers"
+    if any(str(g["id"]) != GROUP_ID for g in c.get("groups") or []):
+        st, d = ez("DELETE", f"/contact-groups/{GROUP_ID}/contacts?phoneNumbers={ph}")
+        what = "taken out of Drivers (kept, in another group too)"
     else:
         st, d = ez("DELETE", f"/contacts/{ph}")
         what = "deleted"
