@@ -96,6 +96,8 @@ def remove_contact(ph, c):
     else:
         st, d = ez("DELETE", f"/contacts/{ph}")
         what = "deleted"
+    if st == 404:
+        return "already gone"
     if st not in (200, 202, 204):
         raise RuntimeError(f"remove {ph[-4:]}: {st} {d}")
     return what
