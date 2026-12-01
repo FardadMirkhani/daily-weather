@@ -1,4 +1,4 @@
-name: Sync Drivers group with Motive
+name: Sync Drivers group with Motive (API)
 
 on:
   schedule:
@@ -25,7 +25,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install playwright && python -m playwright install --with-deps chromium >/dev/null
       - name: Sync
         env:
           EZ_USER: ${{ secrets.EZ_USER }}
@@ -34,7 +33,7 @@ jobs:
           KEEP_NUMBERS: ${{ secrets.KEEP_NUMBERS }}
           MODE: ${{ github.event_name == 'schedule' && 'apply' || inputs.mode }}
           REMOVE_INACTIVE: ${{ github.event_name == 'schedule' && 'yes' || inputs.remove_inactive }}
-        run: python scripts/driver_sync.py
+        run: python scripts/driver_sync_api.py
       - name: Save encrypted report
         if: always()
         run: |
