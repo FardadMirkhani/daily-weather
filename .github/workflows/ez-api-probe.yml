@@ -1,0 +1,23 @@
+name: EZ Texting API probe
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: cd scripts && python ez_api_probe.py && mv out ..
+        env:
+          EZ_USER: ${{ secrets.EZ_USER }}
+          EZ_PASS: ${{ secrets.EZ_PASS }}
+      - name: Save encrypted results
+        if: always()
+        run: |
+          tar czf out.tgz out
+          openssl smime -encrypt -binary -aes256 -in out.tgz -outform DER -out out.enc scripts/explore-cert.pem
+          git config user.name bot; git config user.email bot@users.noreply.github.com
+          git checkout --orphan probe-out && git rm -rqf --cached . && git add -f out.enc
+          git commit -qm "probe ${{ github.run_id }}" && git push -qf origin probe-out
