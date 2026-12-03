@@ -43,7 +43,7 @@ def main():
         who = "group" if s.get("group") else "driver"
         try:
             ez_web.send(s["text"][:1500], "route-alert.png", "Seaside Route Alert",
-                        to_number=("1" + s["to"]) if s.get("to") else None, group=s.get("group") or "management")
+                        to_number=s["to"][-10:] if s.get("to") else None, group=s.get("group") or "management")
             print(f"text {i}/{len(sends)} ({who}): sent")
         except Exception as e:
             failed += 1
