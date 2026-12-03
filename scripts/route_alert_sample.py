@@ -117,11 +117,21 @@ def main():
     print(f"sample: {len(text)} chars")
     if os.environ.get("SEND") != "yes":
         return
-    import ez_web
-    from route_alert import banner
-    banner("route-alert.png")
-    ez_web.send(text[:1500], "route-alert.png", "Seaside Route Alert", to_number=os.environ["TO_NUMBER"][-10:])
-    print("sample sent")
+    # EZ Texting API (same calls as the daily weather text in send.py); the banner is a public picture in this branch.
+    import send, time
+    sha = os.environ.get("GITHUB_SHA", "route-alert-sample")
+    media = send.call("POST", "/media-files", {"mediaUrl": f"https://raw.githubusercontent.com/FardadMirkhani/daily-weather/{sha}/images/route-alert-banner.png"})
+    res = send.call("POST", "/messages", {"message": text[:1500], "mediaFileId": media["id"], "messageType": "MMS",
+                                          "companyName": "Seaside Route Alert", "toNumbers": [os.environ["TO_NUMBER"][-10:]]})
+    mid = res.get("id")
+    print("API send accepted, message id:", mid)
+    for _ in range(8):  # delivery status, without numbers or text
+        time.sleep(15)
+        try:
+            m = send.call("GET", f"/messages/{mid}")
+            print("status:", {k: v for k, v in m.items() if k in ("status", "deliveryStatus", "sentAt", "sendAt", "recipientsCount", "deliveredCount", "failedCount", "bouncedCount", "optedOutCount")})
+        except SystemExit as e:
+            print("status lookup:", str(e)[:120].replace(os.environ["TO_NUMBER"][-10:], "***")); break
 
 
 if __name__ == "__main__":
