@@ -25,4 +25,4 @@ jobs:
           MOTIVE_API_KEY: ${{ secrets.MOTIVE_API_KEY }}
           TO_NUMBER: "8584143176"
           SEND: "yes"
-        run: python scripts/company_id_check.py
+        run: python scripts/route_alert_sample.py

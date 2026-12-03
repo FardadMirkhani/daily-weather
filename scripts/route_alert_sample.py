@@ -47,9 +47,17 @@ def motive(path, params=None):
 
 
 def label(d):
+    import re
+    if d.get("id") and not d.get("driver_company_id"):
+        try:
+            u = motive(f"/v1/users/{d['id']}"); d = {**d, **u.get("user", u)}
+        except Exception:
+            pass
     name = " ".join(filter(None, [d.get("first_name"), d.get("last_name")]))
-    extra = d.get("phone") or d.get("username")
-    return f"{name} ({extra})" if extra else name
+    fid = str(d.get("driver_company_id") or "").strip()
+    if not fid:
+        m = re.fullmatch(r"(\d{7})[A-Za-z]?", str(d.get("username") or "")); fid = m.group(1) if m else ""
+    return f"{name} (FedEx ID {fid})" if fid else name
 
 
 def crew(truck):
