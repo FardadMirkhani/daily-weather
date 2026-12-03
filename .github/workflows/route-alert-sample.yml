@@ -1,0 +1,27 @@
+name: Route alert sample (one-off)
+
+# Texts ONE sample of the new route-alert layout to one number. Runs only on pushes to this branch.
+on:
+  push:
+    branches: [route-alert-sample]
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pillow playwright && python -m playwright install --with-deps chromium >/dev/null
+      - name: Send sample
+        env:
+          EZ_USER: ${{ secrets.EZ_USER }}
+          EZ_PASS: ${{ secrets.EZ_PASS }}
+          TO_NUMBER: "8584143176"
+          SEND: "yes"
+        run: python scripts/route_alert_sample.py
