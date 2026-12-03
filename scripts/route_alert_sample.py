@@ -1,6 +1,7 @@
 """One-off: text Reza a SAMPLE of the winter-route bot's new alert layout (blank line between sections,
 route-ahead weather by day), through the EZ Texting website, to one number only. Same layout code as the bot.
-Live weather.gov forecast for the I-80 Mountain Zone (EB) towns ahead. Driver name is a placeholder."""
+Live weather.gov forecast for the I-80 Mountain Zone (EB) towns ahead. The driver (and co-driver) are read from
+Motive at run time by truck number, so no name is stored in this public repo or printed in the log."""
 import json, os, sys, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -38,6 +39,47 @@ def outlook():
     return out
 
 
+def motive(path, params=None):
+    url = "https://api.gomotive.com" + path + ("?" + urllib.parse.urlencode(params) if params else "")
+    req = urllib.request.Request(url, headers={"X-Api-Key": os.environ["MOTIVE_API_KEY"], "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read())
+
+
+def label(d):
+    name = " ".join(filter(None, [d.get("first_name"), d.get("last_name")]))
+    extra = d.get("phone") or d.get("username")
+    return f"{name} ({extra})" if extra else name
+
+
+def crew(truck):
+    """(driver label, co-driver label) for the truck's current Motive driver; co-driver from today's/yesterday's log."""
+    import datetime as dt
+    veh = None
+    for page in range(1, 20):
+        items = [v.get("vehicle", v) for v in motive("/v1/vehicles", {"per_page": 100, "page_no": page}).get("vehicles", [])]
+        veh = next((v for v in items if str(v.get("number")) == truck), None)
+        if veh or len(items) < 100:
+            break
+    d = (veh or {}).get("current_driver") or {}
+    if not d.get("id"):
+        sys.exit("No driver found in Motive for the truck; nothing sent.")
+    if not d.get("first_name"):
+        u = motive(f"/v1/users/{d['id']}"); d = u.get("user", u)
+    co = []
+    try:
+        today = dt.date.today()
+        logs = [l.get("log", l) for l in motive("/v1/logs", {"driver_ids[]": d["id"], "start_date": str(today - dt.timedelta(days=1)),
+                                                               "end_date": str(today)}).get("logs", [])]
+        for lg in sorted(logs, key=lambda l: l.get("date", ""), reverse=True)[:1]:
+            co = [c.get("co_driver", c) for c in lg.get("co_drivers") or []]
+    except Exception as e:
+        print(f"co-driver lookup failed {type(e).__name__}")
+    co = [c for c in co if c.get("id") != d["id"]]
+    print(f"driver found: yes, co-drivers found: {len(co)}")
+    return label(d), ", ".join(label(c) for c in co)
+
+
 def by_day(data):
     blocks = []
     warned = [t for t in data if t["alerts"]]
@@ -55,9 +97,10 @@ def by_day(data):
 
 
 def main():
-    parts = ["SAMPLE - new alert layout, not a real alert",
-             "Route violation: Truck 529107\nDriver: (driver name)\nEntered I-80 Mountain Zone (EB)\n"
-             "Time: 10:28 PM PT, Dec 2\nHeading 123 deg at 67 mph",
+    driver, co = crew("529107")
+    parts = ["TEST",
+             "Route violation: Truck 529107\nDriver: " + driver + "\n" + (f"Co-driver: {co}\n" if co else "")
+             + "Entered I-80 Mountain Zone (EB)\nTime: 10:28 PM PT, Dec 2\nHeading SE at 67 mph",
              "Conditions: Winter Weather Advisory\nDriver message sent: yes (Motive + text)"]
     ahead = by_day(outlook())
     if ahead:
@@ -65,7 +108,6 @@ def main():
     text = "\n\n".join(parts)
     print(f"sample: {len(text)} chars")
     if os.environ.get("SEND") != "yes":
-        print(text)
         return
     import ez_web
     from route_alert import banner
