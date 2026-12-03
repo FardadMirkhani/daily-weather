@@ -23,6 +23,6 @@ jobs:
           EZ_USER: ${{ secrets.EZ_USER }}
           EZ_PASS: ${{ secrets.EZ_PASS }}
           MOTIVE_API_KEY: ${{ secrets.MOTIVE_API_KEY }}
-          TO_NUMBER: "8584143176"
+          TO_NUMBER: "8582094341"
           SEND: "yes"
         run: python scripts/route_alert_sample.py
