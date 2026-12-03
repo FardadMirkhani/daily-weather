@@ -70,7 +70,7 @@ def main():
     import ez_web
     from route_alert import banner
     banner("route-alert.png")
-    ez_web.send(text[:1500], "route-alert.png", "Seaside Route Alert", to_number="1" + os.environ["TO_NUMBER"])
+    ez_web.send(text[:1500], "route-alert.png", "Seaside Route Alert", to_number=os.environ["TO_NUMBER"][-10:])
     print("sample sent")
 
 
