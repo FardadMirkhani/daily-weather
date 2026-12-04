@@ -33,5 +33,6 @@ jobs:
           EZ_USER: ${{ secrets.EZ_USER }}
           EZ_PASS: ${{ secrets.EZ_PASS }}
           ALERT_KEY: ${{ secrets.ALERT_KEY }}
+          MOTIVE_API_KEY: ${{ secrets.MOTIVE_API_KEY }}
           PAYLOAD: ${{ github.event.inputs.payload }}
         run: python scripts/route_alert.py

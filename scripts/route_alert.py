@@ -9,6 +9,7 @@ import base64, hashlib, hmac, json, os, sys, zlib
 
 sys.path.insert(0, os.path.dirname(__file__))
 import ez_web
+from alert_format import restyle
 
 
 def unseal(payload, password):
@@ -76,7 +77,7 @@ def main():
     failed = 0
     for i, s in enumerate(sends, 1):
         who = "group" if s.get("group") else "driver"
-        text = s["text"][:1500]
+        text = restyle(s["text"])[:1500]  # old-format managers' alert -> new layout; anything else unchanged
         try:
             mid = api.send(text, to=s.get("to"), group=s.get("group"))
             print(f"text {i}/{len(sends)} ({who}): sent by API, message id {mid}")
