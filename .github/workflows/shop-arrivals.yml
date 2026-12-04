@@ -1,0 +1,33 @@
+name: Weekly shop arrivals
+
+# Trucks arriving at Jack's Diesel, Ryder and TDR (Motive geofences) with their drivers, for next week's schedule.
+# mode=check prints counts only. Names and FedEx IDs never appear in this public log.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check (counts only) or report (build the Excel file)"
+        default: "check"
+      end_date:
+        description: "Last day to include, YYYY-MM-DD (blank = most recent Friday)"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install openpyxl
+      - name: Shop arrivals
+        env:
+          MOTIVE_API_KEY: ${{ secrets.MOTIVE_API_KEY }}
+          MODE: ${{ inputs.mode || 'check' }}
+          END_DATE: ${{ inputs.end_date }}
+        run: python scripts/shop_arrivals.py
