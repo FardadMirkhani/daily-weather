@@ -185,6 +185,31 @@ def main():
     path = f"{OUT}/shop-arrivals-{start}-to-{end}.xlsx"
     wb.save(path)
     print("Wrote", os.path.basename(path))
+    send_email(path, start, end, stats)
+
+
+def send_email(path, start, end, stats):
+    """Gmail SMTP with an app password. Secrets: SMTP_USER, SMTP_PASS, REPORT_TO (comma-separated)."""
+    import smtplib
+    from email.message import EmailMessage
+    user, pw = os.environ.get("SMTP_USER", "").strip(), os.environ.get("SMTP_PASS", "").replace(" ", "").strip()
+    to = [a.strip() for a in os.environ.get("REPORT_TO", "").replace(";", ",").split(",") if a.strip()]
+    if not (user and pw and to):
+        print("Email not sent: SMTP_USER, SMTP_PASS or REPORT_TO secret is missing"); sys.exit(1)
+    msg = EmailMessage()
+    msg["Subject"] = f"Shop arrivals {start:%b %-d} - {end:%b %-d}"
+    msg["From"], msg["To"] = user, ", ".join(to)
+    lines = [f"{s}: {st['arrivals']} truck arrivals" for s, st in stats.items()]
+    msg.set_content("Trucks that arrived at the shops last week, one row per driver (team drivers both listed).\n\n"
+                    + "\n".join(lines) + "\n\nTimes are Pacific. Source: Motive geofences.\n")
+    with open(path, "rb") as f:
+        msg.add_attachment(f.read(), maintype="application",
+                           subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                           filename=os.path.basename(path))
+    with smtplib.SMTP_SSL(os.environ.get("SMTP_HOST", "smtp.gmail.com"), 465, timeout=60) as smtp:
+        smtp.login(user, pw)
+        smtp.send_message(msg)
+    print(f"Emailed to {len(to)} recipient(s)")
 
 
 if __name__ == "__main__":

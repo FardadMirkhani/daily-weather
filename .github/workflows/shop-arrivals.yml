@@ -1,9 +1,11 @@
 name: Weekly shop arrivals
 
 # Trucks arriving at Jack's Diesel, Ryder and TDR (Motive geofences) with their drivers, for next week's schedule.
-# mode=check prints counts only. Names and FedEx IDs never appear in this public log.
+# mode=check prints counts only; report (and the Saturday run) emails the Excel file to REPORT_TO. Names and FedEx IDs never appear in this public log.
 
 on:
+  schedule:
+    - cron: "0 15 * * 6"   # Saturday 7 AM Pacific (8 AM during daylight time)
   workflow_dispatch:
     inputs:
       mode:
@@ -28,6 +30,9 @@ jobs:
       - name: Shop arrivals
         env:
           MOTIVE_API_KEY: ${{ secrets.MOTIVE_API_KEY }}
-          MODE: ${{ inputs.mode || 'check' }}
+          MODE: ${{ github.event_name == 'schedule' && 'report' || inputs.mode || 'check' }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          REPORT_TO: ${{ secrets.REPORT_TO }}
           END_DATE: ${{ inputs.end_date }}
         run: python scripts/shop_arrivals.py
