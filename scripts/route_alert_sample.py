@@ -70,8 +70,14 @@ def crew(truck):
         if veh or len(items) < 100:
             break
     d = (veh or {}).get("current_driver") or {}
+    if not d.get("id"):  # truck parked/no one logged in: use the Dec 2 driver, found by his driver ID
+        for page in range(1, 20):
+            users = [u.get("user", u) for u in motive("/v1/users", {"role": "driver", "per_page": 100, "page_no": page}).get("users", [])]
+            d = next((u for u in users if str(u.get("driver_company_id")) == "5623199"), {})
+            if d or len(users) < 100:
+                break
     if not d.get("id"):
-        sys.exit("No driver found in Motive for the truck; nothing sent.")
+        sys.exit("No driver found in Motive; nothing sent.")
     if not d.get("first_name"):
         u = motive(f"/v1/users/{d['id']}"); d = u.get("user", u)
     co = []
