@@ -4,7 +4,7 @@ Source: Motive users in the Active Drivers group whose status is active (Reza, D
 - Driver in Motive, not in Drivers: contact created (or added to Drivers if it already exists).
 - Same driver (by name) with a different phone: Motive's number is used, the old contact deleted.
 - In Drivers but not in Motive's list: deleted (only taken out of Drivers if it is in another group too).
-- Office staff (Reza, Darcy, Chris Corona, Armando Lomeli) are never touched. Opted-out contacts are left alone.
+- Managers (Reza, Darcy Denmark, Chris Corona, Armando Lomeli, Lucinda Carver) are never removed, and put back if missing. Opted-out contacts are left alone.
 MODE=report changes nothing; MODE=apply with REMOVE_INACTIVE=yes does deletions too.
 Names and phone numbers only go into out/ (encrypted by the workflow), never into the public log.
 """
@@ -15,9 +15,10 @@ GROUP_ID = "34351329003"        # EZ Texting: Drivers
 MOTIVE_GROUP = 259925           # Motive: Active Drivers
 MODE = os.environ.get("MODE", "report")
 REMOVE = os.environ.get("REMOVE_INACTIVE", "no") == "yes"
-KEEP_NAMES = {"reza|mirkhani", "darc|denmark", "chri|corona", "arma|lomeli"}
-# Reza's phone (stored hashed so the number is not in the public repo); never removed, even without a name.
-KEEP_PHONE_HASHES = {"95618c5e9e1c78e3"}
+# Managers, not drivers, who must always be in Drivers to get driver blasts (Reza, Dec 13 2026).
+KEEP_NAMES = {"darc|denmark", "chri|corona", "arma|lomeli", "luci|carver"}
+# Reza: by phone, the 858-414-3176 line he chose (hashed so the number is not in the public repo).
+KEEP_PHONE_HASHES = {"3bd9941f69d886c0"}
 def kept_phone(ph):
     return hashlib.sha256((ph or "").encode()).hexdigest()[:16] in KEEP_PHONE_HASHES
 # On hold until Reza confirms (Dec 1 2026): active in Motive but not yet in the Active Drivers group.
