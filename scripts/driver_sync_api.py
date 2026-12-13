@@ -16,8 +16,8 @@ MOTIVE_GROUP = 259925           # Motive: Active Drivers
 MODE = os.environ.get("MODE", "report")
 REMOVE = os.environ.get("REMOVE_INACTIVE", "no") == "yes"
 KEEP_NAMES = {"reza|mirkhani", "darc|denmark", "chri|corona", "arma|lomeli"}
-# Reza's two phones (stored hashed so the numbers are not in the public repo); never removed, even without a name.
-KEEP_PHONE_HASHES = {"95618c5e9e1c78e3", "3bd9941f69d886c0"}
+# Reza's phone (stored hashed so the number is not in the public repo); never removed, even without a name.
+KEEP_PHONE_HASHES = {"95618c5e9e1c78e3"}
 def kept_phone(ph):
     return hashlib.sha256((ph or "").encode()).hexdigest()[:16] in KEEP_PHONE_HASHES
 # On hold until Reza confirms (Dec 1 2026): active in Motive but not yet in the Active Drivers group.
@@ -71,9 +71,12 @@ def motive_drivers():
             return out
         page += 1
 
+OUTSIDE_KEEP = []  # office staff contacts found outside Drivers (they dropped out on Dec 11 2026 for no known reason)
+
 def ez_drivers():
     """All contacts in the Drivers group: {phone: contact}. The API lists every contact; filter by group."""
     members, page = {}, 0
+    OUTSIDE_KEEP.clear()
     while True:
         st, d = ez("GET", f"/contacts?size=200&page={page}")
         if st != 200:
@@ -81,6 +84,9 @@ def ez_drivers():
         for c in d.get("content", []):
             if any(str(g.get("id")) == GROUP_ID for g in c.get("groups") or []):
                 members[digits(c.get("phoneNumber"))] = c
+            elif not c.get("optOut") and (namekey(c.get("firstName"), c.get("lastName")) in KEEP_NAMES
+                                          or kept_phone(digits(c.get("phoneNumber")))):
+                OUTSIDE_KEEP.append(digits(c.get("phoneNumber")))
         if d.get("last", True):
             return members
         page += 1
@@ -129,6 +135,7 @@ def main():
         (add.append((ph, f, l)) if ph else nophone.append(f"{f} {l}"))
     gone = sorted(ph for ph, c in members.items() if ph not in motive_phones and ph not in protected
                   and namekey(c.get("firstName"), c.get("lastName")) not in motive_keys)
+    print(f"Office staff outside Drivers (to put back): {len(OUTSIDE_KEEP)}")
     print(f"To add: {len(add)} | number changes: {len(replace)} | no longer in Motive's list: {len(gone)} | "
           f"in Motive with no phone: {len(nophone)} | protected or opted out: {len(protected)}")
     name = lambda ph: f"{members[ph].get('firstName') or ''} {members[ph].get('lastName') or ''}".strip()
@@ -142,6 +149,9 @@ def main():
         return
     if len(replace) > 10 or len(gone) > max(10, len(members) // 4):
         sys.exit("More changes than expected at once; not changing anything, please check")
+    for p in list(OUTSIDE_KEEP):
+        st, d = ez("POST", f"/contact-groups/{GROUP_ID}/contacts?phoneNumbers={p}")
+        print("Office staff put back in Drivers:", st)
     for p, a, b in add:
         print("Added:", add_contact(p, a, b))
     if REMOVE:
