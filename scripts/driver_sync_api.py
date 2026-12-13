@@ -8,7 +8,7 @@ Source: Motive users in the Active Drivers group whose status is active (Reza, D
 MODE=report changes nothing; MODE=apply with REMOVE_INACTIVE=yes does deletions too.
 Names and phone numbers only go into out/ (encrypted by the workflow), never into the public log.
 """
-import json, os, re, sys, urllib.error, urllib.parse, urllib.request
+import hashlib, json, os, re, sys, urllib.error, urllib.parse, urllib.request
 
 EZ = "https://a.eztexting.com/v1"
 GROUP_ID = "34351329003"        # EZ Texting: Drivers
@@ -16,6 +16,10 @@ MOTIVE_GROUP = 259925           # Motive: Active Drivers
 MODE = os.environ.get("MODE", "report")
 REMOVE = os.environ.get("REMOVE_INACTIVE", "no") == "yes"
 KEEP_NAMES = {"reza|mirkhani", "darc|denmark", "chri|corona", "arma|lomeli"}
+# Reza's two phones (stored hashed so the numbers are not in the public repo); never removed, even without a name.
+KEEP_PHONE_HASHES = {"95618c5e9e1c78e3", "3bd9941f69d886c0"}
+def kept_phone(ph):
+    return hashlib.sha256((ph or "").encode()).hexdigest()[:16] in KEEP_PHONE_HASHES
 # On hold until Reza confirms (Dec 1 2026): active in Motive but not yet in the Active Drivers group.
 HOLD_NAMES = {"dont|toney", "chri|torres", "jorg|pineda", "jose|peralta", "fran|chavez"}
 OUT = "out"
@@ -108,7 +112,7 @@ def main():
     print(f"Motive Active Drivers group (active): {len(active)} | EZ Texting Drivers group: {len(members)}")
     if len(active) < 20:
         sys.exit("Fewer than 20 drivers came back from Motive; not changing anything")
-    protected = {ph for ph, c in members.items() if namekey(c.get("firstName"), c.get("lastName")) in KEEP_NAMES | HOLD_NAMES or c.get("optOut")}
+    protected = {ph for ph, c in members.items() if namekey(c.get("firstName"), c.get("lastName")) in KEEP_NAMES | HOLD_NAMES or c.get("optOut") or kept_phone(ph)}
     member_keys = {namekey(c.get("firstName"), c.get("lastName")): ph for ph, c in members.items()}
     motive_phones = {ph for ph, _, _ in active if ph}
     motive_keys = {namekey(f, l) for _, f, l in active}
