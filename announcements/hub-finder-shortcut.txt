@@ -1,0 +1,11 @@
+Seaside Logistics: Please add Hub Finder to your phone's home screen (FedEx hub addresses + linehaul phones).
+
+Link: https://hub-finder.seaside-fleet.workers.dev
+
+iPhone: open the link in Safari > tap Share (square with up arrow; if you don't see it, tap the 3 dots first) > Add to Home Screen > Add.
+
+Android: open the link in Chrome > tap the 3 dots at top right > Add to Home screen (or Install app) > Add.
+
+Sign in with your FedEx driver ID only. No password.
+
+If it won't open, turn off Wi-Fi and try again.

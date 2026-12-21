@@ -1,0 +1,36 @@
+name: Announcement text to Drivers
+
+on:
+  workflow_dispatch:
+    inputs:
+      message_file:
+        description: "Text file in this repo to send (e.g. announcements/hub-finder-shortcut.txt)"
+        required: true
+      mode:
+        description: "check = log in and find the group only; test = send to test_number; send = send to the Drivers group"
+        required: true
+        default: "check"
+      test_number:
+        description: "Phone number for mode=test"
+        required: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright && python -m playwright install --with-deps chromium >/dev/null
+      - name: Send
+        working-directory: scripts
+        env:
+          EZ_USER: ${{ secrets.EZ_USER }}
+          EZ_PASS: ${{ secrets.EZ_PASS }}
+          IMAGE_PATH: "none"
+          MESSAGE_FILE: ../${{ github.event.inputs.message_file }}
+          MODE: ${{ github.event.inputs.mode }}
+          TO_NUMBER: ${{ github.event.inputs.test_number }}
+          GROUP_NAME: Drivers
+        run: python announce.py

@@ -88,10 +88,11 @@ def send(text, image_path, subject="", to_number=None, group="Drivers"):
                 pg.locator("#sending-recipients-results-panel .recipient", has_text=group).first.click()
             pg.wait_for_timeout(1000)
             pg.locator("#sending-recipients-results-done-btn").click()
-            pg.locator("#sending-message-add-media-btn").click()
-            pg.locator("input[type=file]").first.set_input_files(image_path)
-            pg.locator("#media-preview-attach-btn").click(timeout=30000)
-            pg.wait_for_timeout(4000)
+            if image_path:  # announcements are plain text
+                pg.locator("#sending-message-add-media-btn").click()
+                pg.locator("input[type=file]").first.set_input_files(image_path)
+                pg.locator("#media-preview-attach-btn").click(timeout=30000)
+                pg.wait_for_timeout(4000)
             pg.locator("#sending-message-subject-input").fill(subject)
             pg.locator("#sending-message-text-input").fill(text)
             try:  # like Reza does it: SafeSTOP -> "No Opt-out Text in your message"
