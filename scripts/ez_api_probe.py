@@ -1,18 +1,22 @@
-"""Managers in Drivers: switch Reza to his 3176 line and report each manager (no numbers printed)."""
+"""Read-only: is Reza (3176 / 4341) in Drivers, opted out, and what happened to message 325157135003 for him."""
+import json
 import driver_sync_api as s
-print("put 3176 in Drivers:", s.ez("POST", f"/contact-groups/{s.GROUP_ID}/contacts?phoneNumbers=8584143176")[0])
-print("take 4341 out of Drivers:", s.ez("DELETE", f"/contact-groups/{s.GROUP_ID}/contacts?phoneNumbers=8582094341")[0])
-found = {k: [] for k in s.KEEP_NAMES}
+MINE = {"8584143176": "3176", "8582094341": "4341"}
 page = 0
 while True:
     st, d = s.ez("GET", f"/contacts?size=200&page={page}")
     for c in d.get("content", []):
-        k = s.namekey(c.get("firstName"), c.get("lastName"))
-        if k in found:
-            found[k].append((any(str(g.get("id")) == s.GROUP_ID for g in c.get("groups") or []), bool(c.get("optOut"))))
+        ph = s.digits(c.get("phoneNumber"))
+        if ph in MINE:
+            print(MINE[ph], "contact found | in Drivers:", any(str(g.get("id")) == s.GROUP_ID for g in c.get("groups") or []),
+                  "| optOut:", c.get("optOut"), "| status keys:", {k: v for k, v in c.items() if k not in ("phoneNumber", "firstName", "lastName", "email", "note", "custom1", "custom2", "custom3", "custom4", "custom5", "groups")})
     if d.get("last", True): break
     page += 1
-for k, v in sorted(found.items()):
-    print("manager", k, "contacts:", len(v), "| in Drivers:", [x[0] for x in v], "| opted out:", [x[1] for x in v])
-m = s.ez_drivers()
-print("Reza 3176 in Drivers:", "8584143176" in m, "| 4341 in Drivers:", "8582094341" in m, "| group size:", len(m))
+for path in ["/messages/325157135003", "/messages/325157135003/report", "/message-reports/325157135003"]:
+    st, d = s.ez("GET", path)
+    txt = json.dumps(d)
+    for ph, tag in MINE.items():
+        txt = txt.replace(ph, "<" + tag + ">").replace("1" + "<" + tag + ">", "<" + tag + ">")
+    import re
+    txt = re.sub(r"\d{10,11}", "<num>", txt)
+    print(path, st, txt[:1500])
