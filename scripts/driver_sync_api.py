@@ -150,6 +150,12 @@ def main():
         return
     if len(replace) > 10 or len(gone) > max(10, len(members) // 4):
         sys.exit("More changes than expected at once; not changing anything, please check")
+    # Managers listed in the MANAGER_CONTACTS secret ("First Last, phone" per line) are created in EZ Texting if missing.
+    for line in os.environ.get("MANAGER_CONTACTS", "").splitlines():
+        name, _, ph = line.rpartition(",")
+        ph, parts = digits(ph), name.split()
+        if ph and parts and ph not in members and ph not in OUTSIDE_KEEP:
+            print("Manager from MANAGER_CONTACTS:", add_contact(ph, parts[0], " ".join(parts[1:])))
     for p in list(OUTSIDE_KEEP):
         st, d = ez("POST", f"/contact-groups/{GROUP_ID}/contacts?phoneNumbers={p}")
         print("Office staff put back in Drivers:", st)
