@@ -33,14 +33,15 @@ def compose(today, with_portland=True, limit=MAX_TEXT):
         roads = "\n".join(l for l in roads.split("\n") if not re.match(r"- (CA )?I-5 ", l))
         if "\n" not in roads:
             roads = ""
-    lines = roads.split("\n") if roads else []
+    # Reza's spacing: heading, blank line, bullets with no gaps, blank line before the next heading.
+    lines = roads.replace("ROAD ALERTS:\n", "ROAD ALERTS\n\n").replace("\n- ", "\n\u2022 ").split("\n") if roads else []
     while True:
         text = "\n\n".join(x for x in (note, f"{today:%a %b %-d, %Y}\n\n" + "\n".join(lines) if lines else f"{today:%a %b %-d, %Y}",
                                        portland, SAFETY) if x)
         if len(text) <= limit or not lines:
             break
-        keep = [l for l in lines if not l.startswith("- +")]  # drop one alert and say there are more
-        lines = keep[:-1] + ["- + more, check 511 before you roll"] if len(keep) > 2 else []
+        keep = [l for l in lines if not l.startswith("\u2022 +")]  # drop one alert and say there are more
+        lines = keep[:-1] + ["\u2022 + more, call 511"] if len(keep) > 3 else []
     if len(text) > limit and portland:
         return compose(today, False)
     return text

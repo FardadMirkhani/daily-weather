@@ -143,7 +143,7 @@ def chains():
     words = [f"{CHAIN_LABEL[st]} near " + ", ".join(spots[st]) for st in ("R-4", "R-3", "R-2", "R-1") if st in spots]
     if "VS" in spots:
         words.append("Trucks checked for chains near " + ", ".join(spots["VS"]))
-    return "I-5 CHAINS: " + ("; ".join(words) if words else "none required right now in N. California") + "."
+    return "; ".join(words) + "." if words else "None required right now on I-5 in N. California."
 
 
 def portland_section(now=None):
@@ -172,7 +172,8 @@ def portland_section(now=None):
     # Conditions only. Never tell drivers to wait, stay put, turn back or call dispatch (Reza, Dec 29 2026).
     parts = ["ROAD CONDITIONS: SOCAL TO PORTLAND (I-5 NORTH)"]
     parts += ["WHAT IS AHEAD", "\n".join(lines), "LIVE CAMERAS", "\n".join(f"\u2022 {n}: {u}" for n, u in CAMS),
-              "\n".join(x for x in (chain, "Carry chains. Road info: 511.", "Proceed with caution. Use your judgment.") if x)]
+              "CHAINS", "\n".join("\u2022 " + x for x in (chain, "Carry chains. Road info: 511.") if x),
+              "Proceed with caution. Use your judgment."]
     return "\n\n".join(parts)
 
 
