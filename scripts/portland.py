@@ -136,8 +136,9 @@ def portland_section(now=None):
         lines += [c for c in [chains()] if c]
     except Exception as e:
         print("chain source failed:", e)
-    return "PORTLAND TEAMS, I-5 NORTH\nWHAT IS AHEAD (next 24 hrs, Pacific):\n" + "\n".join(lines) + \
-        "\nCall 511 for closures.\nCAMERAS:\n" + "\n".join(f"{n} {u}" for n, u in CAMS)
+    # Blank lines between areas and sections: these lines wrap on a phone and run together otherwise.
+    return "PORTLAND TEAMS, I-5 NORTH\n\nWHAT IS AHEAD (next 24 hrs, Pacific):\n\n" + "\n\n".join(lines) + \
+        "\n\nCall 511 for closures.\n\nCAMERAS:\n" + "\n".join(f"{n} {u}" for n, u in CAMS)
 
 
 if __name__ == "__main__":

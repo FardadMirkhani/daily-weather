@@ -34,7 +34,7 @@ def compose(today, with_portland=True):
             roads = ""
     lines = roads.split("\n") if roads else []
     while True:
-        text = "\n\n".join(x for x in (f"{today:%a %b %-d, %Y}\n" + "\n".join(lines) if lines else f"{today:%a %b %-d, %Y}",
+        text = "\n\n".join(x for x in (f"{today:%a %b %-d, %Y}\n\n" + "\n".join(lines) if lines else f"{today:%a %b %-d, %Y}",
                                        portland, SAFETY) if x)
         if len(text) <= MAX_TEXT or not lines:
             break
