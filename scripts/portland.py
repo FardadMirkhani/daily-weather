@@ -116,46 +116,47 @@ def segment(points, now, rollover=False):
     elif gust >= 30:
         out.append(f"Gusts to {gust} mph.")
     if rollover and wind and gust >= 50:
-        out.append("High rollover risk.")
+        out.append("Strong crosswinds, use care with doubles.")
     water = (("FLOODING" if "Warning" in flood["event"] else "Flooding possible") + f", {span(flood, now)}.") if flood else ""
     if fog:
         out.append(("Freezing" if "Freezing" in fog["event"] else "Dense") + " fog.")
     if not out and not water:
         out.append("Rain." if "rain" in text else "Dry.")
     if snow and snow["event"] in WARNED:
-        out.append("I-5 may close.")
+        out.append("Closures possible.")
+    if temps:
+        out.append(f"{min(temps)}-{max(temps)}F.")
     return " ".join(out), water, bool(snow and snow["event"] in WARNED)
 
 
 def chains():
-    top = None
+    """I-5 chain controls in force between Redding and Oregon, for example 'CHAINS REQUIRED near Weed'."""
+    spots = {}
     for x in get("https://cwwp2.dot.ca.gov/data/d2/cc/ccStatusD02.json", {"User-Agent": UA["User-Agent"]})["data"]:
         c = x["cc"]
-        st = c["statusData"]["status"]
-        if c["location"]["route"] == "I-5" and (st in CHAIN_LABEL or st == "VS"):
-            rank = {"VS": 0, "R-1": 1, "R-2": 2, "R-3": 3, "R-4": 4}[st]
-            if top is None or rank > top[0]:
-                top = (rank, st, c["location"]["nearbyPlace"])
-    if not top:
-        return ""
-    return f"Chains are being checked near {top[2]}." if top[1] == "VS" else f"I-5 near {top[2]}: {CHAIN_LABEL[top[1]]}."
+        st, place = c["statusData"]["status"], c["location"]["nearbyPlace"]
+        if c["location"]["route"] == "I-5" and (st in CHAIN_LABEL or st == "VS") and place not in spots.get(st, []):
+            spots.setdefault(st, []).append(place)
+    words = [f"{CHAIN_LABEL[st]} near " + ", ".join(spots[st]) for st in ("R-4", "R-3", "R-2", "R-1") if st in spots]
+    if "VS" in spots:
+        words.append("Trucks checked for chains near " + ", ".join(spots["VS"]))
+    return "I-5 CHAINS: " + ("; ".join(words) if words else "none required right now in N. California") + "."
 
 
 def portland_section(now=None):
     now = now or datetime.now(PT)
     if now.date() > LAST_DAY:
         return ""
-    lines, storm, valley = [], False, []
+    lines, valley = [], []
     for name, points in SEGMENTS:
         try:
-            words, water, warned = segment(points, now, rollover=name.startswith("Stockton"))
+            words, water, _ = segment(points, now, rollover=name.startswith("Stockton"))
             if name in VALLEY and water:  # one flooding line for the whole valley
                 valley.append(water)
                 water, words = "", words or "See Central Valley."
             lines.append(f"\u2022 {name}: " + " ".join(x for x in (words, water) if x))
             if name == VALLEY[-1] and valley:
                 lines.append("\u2022 Central Valley: " + " ".join(dict.fromkeys(valley)))
-            storm = storm or warned
         except Exception as e:  # never block the daily send
             print("portland source failed:", name, e)
     if not lines:
@@ -165,13 +166,10 @@ def portland_section(now=None):
     except Exception as e:
         print("chain source failed:", e)
         chain = ""
-    parts = [("STORM ALERT" if storm else "ROAD UPDATE") + ": SOCAL TO PORTLAND (I-5 NORTH)"]
-    if storm:  # only while a winter storm warning covers I-5
-        parts.append("If you have not left: Stay put until dispatch clears you.\n"
-                     "If you are on the road: Stop at the next safe place and call dispatch. "
-                     "Do not go north of Redding until dispatch clears you.")
+    # Conditions only. Never tell drivers to wait, stay put, turn back or call dispatch (Reza, Dec 29 2026).
+    parts = ["ROAD CONDITIONS: SOCAL TO PORTLAND (I-5 NORTH)"]
     parts += ["WHAT IS AHEAD", "\n".join(lines), "LIVE CAMERAS", "\n".join(f"\u2022 {n}: {u}" for n, u in CAMS),
-              " ".join(x for x in ("Carry chains.", chain, "Call 511 for closures.") if x)]
+              "\n".join(x for x in (chain, "Carry chains. Road info: 511.", "Proceed with caution. Use your judgment.") if x)]
     return "\n\n".join(parts)
 
 

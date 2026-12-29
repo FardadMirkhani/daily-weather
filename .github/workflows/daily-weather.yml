@@ -18,6 +18,9 @@ on:
         description: "Used by the 7:45 AM backup starter: behave like the scheduled run (wait for 8:00 ET, skip if already sent)."
         required: false
         default: "no"
+      update_note:
+        description: "Optional first line, e.g. UPDATE: replaces this morning's text."
+        required: false
 
 permissions:
   contents: write
@@ -74,6 +77,7 @@ jobs:
           IMAGE_PATH: ${{ steps.img.outputs.path }}
           TO_NUMBER: ${{ github.event.inputs.test_number }}
           GROUP_NAME: Drivers
+          UPDATE_NOTE: ${{ github.event.inputs.update_note }}
         run: python scripts/send.py
       - name: Save encrypted website screenshots
         if: always() && steps.gate.outputs.go == '1'

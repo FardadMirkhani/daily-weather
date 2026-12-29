@@ -27,6 +27,7 @@ def compose(today, with_portland=True, limit=MAX_TEXT):
             portland = portland_section()
         except Exception as e:  # never block the daily send
             print("portland section failed:", e)
+    note = os.environ.get("UPDATE_NOTE", "").strip()  # optional first line for a same-day corrected text
     roads = road_section()
     if portland:  # the Portland section covers I-5 in more detail
         roads = "\n".join(l for l in roads.split("\n") if not re.match(r"- (CA )?I-5 ", l))
@@ -34,7 +35,7 @@ def compose(today, with_portland=True, limit=MAX_TEXT):
             roads = ""
     lines = roads.split("\n") if roads else []
     while True:
-        text = "\n\n".join(x for x in (f"{today:%a %b %-d, %Y}\n\n" + "\n".join(lines) if lines else f"{today:%a %b %-d, %Y}",
+        text = "\n\n".join(x for x in (note, f"{today:%a %b %-d, %Y}\n\n" + "\n".join(lines) if lines else f"{today:%a %b %-d, %Y}",
                                        portland, SAFETY) if x)
         if len(text) <= limit or not lines:
             break
