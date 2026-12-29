@@ -2,8 +2,9 @@
 
 Env: EZ_USER, EZ_PASS (GitHub secrets), IMAGE_URL, and either TO_NUMBER (test) or GROUP_NAME.
 """
-import json, os, sys, urllib.error, urllib.request
+import json, os, re, sys, urllib.error, urllib.request
 from roads import road_section
+from portland import portland_section
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -16,9 +17,31 @@ def read(name):
 SAFETY = read("safety-message.txt")
 SUBJECT = read("subject-line.txt")  # shown in parentheses at the top; leave the file empty for none
 
-def route_note(today):
-    """Optional extra route detail for one day only: route-notes/YYYY-MM-DD.txt."""
-    return read(os.path.join("route-notes", f"{today:%Y-%m-%d}.txt"))
+MAX_TEXT = 1590
+
+def compose(today, with_portland=True):
+    """Date, road alerts, Portland detail (while it is on) and the safety message, which is never cut off."""
+    portland = ""
+    if with_portland:
+        try:
+            portland = portland_section()
+        except Exception as e:  # never block the daily send
+            print("portland section failed:", e)
+    roads = road_section()
+    if portland:  # the Portland section covers I-5 in more detail
+        roads = "\n".join(l for l in roads.split("\n") if not re.match(r"- (CA )?I-5 ", l))
+        if "\n" not in roads:
+            roads = ""
+    lines = roads.split("\n") if roads else []
+    while True:
+        text = "\n\n".join(x for x in (f"{today:%a %b %-d, %Y}\n" + "\n".join(lines) if lines else f"{today:%a %b %-d, %Y}",
+                                       portland, SAFETY) if x)
+        if len(text) <= MAX_TEXT or not lines:
+            break
+        lines = lines[:-1] if len(lines) > 2 else []
+    if len(text) > MAX_TEXT:
+        return compose(today, False)
+    return text
 
 _TOKEN = None
 
@@ -62,10 +85,7 @@ def main():
     if not os.environ.get("EZ_USER") or not os.environ.get("EZ_PASS"):
         sys.exit("EZ_USER / EZ_PASS repository secrets are missing (Settings > Secrets and variables > Actions).")
     today = datetime.now(ZoneInfo("America/New_York"))
-    roads = road_section()
-    note = route_note(today)
-    head = f"{today:%a %b %-d, %Y}\n" + (roads + "\n\n" if roads else "") + (note + "\n\n" if note else "")
-    text = head[:1500 - len(SAFETY)] + SAFETY  # the safety message is never cut off
+    text = compose(today)
     try:
         token()
     except WebFallback:
@@ -88,15 +108,22 @@ def main():
         if not ids:
             sys.exit(f"Group {name!r} not found")
         msg["groupIds"] = ids
-    print(call("POST", "/messages", msg))
+    try:
+        print(call("POST", "/messages", msg))
+    except SystemExit as e:
+        # Only a 400-type refusal is retried (nothing was sent), with the usual shorter text.
+        if " failed: 4" not in str(e):
+            raise
+        print(e, "\nRetrying with the short text.")
+        msg["message"] = ("TEST - " if os.environ.get("TO_NUMBER") else "") + compose(today, False)
+        print(call("POST", "/messages", msg))
 
 def main_twilio():
     import twilio_send
     today = datetime.now(ZoneInfo("America/New_York"))
-    roads = road_section()
     # Carriers expect the registered brand name and opt-out wording in every text.
-    text = "Seaside Logistics " + (SUBJECT + "\n" if SUBJECT else "\n") + f"{today:%a %b %-d, %Y}\n" + \
-        (roads + "\n\n" if roads else "") + (route_note(today) + "\n\n" if route_note(today) else "") + SAFETY + "\n\nReply STOP to opt out."
+    text = "Seaside Logistics " + (SUBJECT + "\n" if SUBJECT else "\n") + \
+        compose(today) + "\n\nReply STOP to opt out."
     to = os.environ.get("TO_NUMBER")
     if to:
         twilio_send.send("TEST - " + text, os.environ["IMAGE_URL"], [("Test", twilio_send.e164(to))], "WEATHER TEST")
