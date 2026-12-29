@@ -16,6 +16,10 @@ def read(name):
 SAFETY = read("safety-message.txt")
 SUBJECT = read("subject-line.txt")  # shown in parentheses at the top; leave the file empty for none
 
+def route_note(today):
+    """Optional extra route detail for one day only: route-notes/YYYY-MM-DD.txt."""
+    return read(os.path.join("route-notes", f"{today:%Y-%m-%d}.txt"))
+
 _TOKEN = None
 
 class WebFallback(Exception):
@@ -59,8 +63,9 @@ def main():
         sys.exit("EZ_USER / EZ_PASS repository secrets are missing (Settings > Secrets and variables > Actions).")
     today = datetime.now(ZoneInfo("America/New_York"))
     roads = road_section()
-    text = f"{today:%a %b %-d, %Y}\n" + (roads + "\n\n" if roads else "") + SAFETY
-    text = text[:1500]
+    note = route_note(today)
+    head = f"{today:%a %b %-d, %Y}\n" + (roads + "\n\n" if roads else "") + (note + "\n\n" if note else "")
+    text = head[:1500 - len(SAFETY)] + SAFETY  # the safety message is never cut off
     try:
         token()
     except WebFallback:
@@ -91,7 +96,7 @@ def main_twilio():
     roads = road_section()
     # Carriers expect the registered brand name and opt-out wording in every text.
     text = "Seaside Logistics " + (SUBJECT + "\n" if SUBJECT else "\n") + f"{today:%a %b %-d, %Y}\n" + \
-        (roads + "\n\n" if roads else "") + SAFETY + "\n\nReply STOP to opt out."
+        (roads + "\n\n" if roads else "") + (route_note(today) + "\n\n" if route_note(today) else "") + SAFETY + "\n\nReply STOP to opt out."
     to = os.environ.get("TO_NUMBER")
     if to:
         twilio_send.send("TEST - " + text, os.environ["IMAGE_URL"], [("Test", twilio_send.e164(to))], "WEATHER TEST")
