@@ -12,50 +12,66 @@ LAST_DAY = date(2027, 1, 3)
 PT = ZoneInfo("America/Los_Angeles")
 SEGMENTS = [  # label, points checked (the worst one counts)
     ("Grapevine", ["34.80,-118.88", "34.94,-118.93"]),
-    ("Kettleman-Santa Nella", ["36.00,-119.96", "37.10,-121.02"]),
-    ("Stockton-Redding", ["37.95,-121.29", "38.58,-121.49", "39.93,-122.18", "40.59,-122.39"]),
-    ("Mt Shasta/Weed", ["41.31,-122.31", "41.42,-122.39"]),
+    ("Kettleman City to Santa Nella", ["36.00,-119.96", "37.10,-121.02"]),
+    ("Stockton to Redding", ["37.95,-121.29", "38.58,-121.49", "39.93,-122.18", "40.59,-122.39"]),
+    ("Mt. Shasta and Weed", ["41.31,-122.31", "41.42,-122.39"]),
     ("Siskiyou Summit", ["42.06,-122.60"]),
-    ("Medford-Roseburg", ["42.33,-122.87", "42.75,-123.35", "43.22,-123.35"]),
-    ("Eugene-Portland", ["44.05,-123.09", "44.94,-123.03", "45.52,-122.68"]),
+    ("Medford to Roseburg", ["42.33,-122.87", "42.75,-123.35", "43.22,-123.35"]),
+    ("Eugene to Portland", ["44.05,-123.09", "44.94,-123.03", "45.52,-122.68"]),
 ]
+VALLEY = ["Kettleman City to Santa Nella", "Stockton to Redding"]
 CAMS = [
     ("Grapevine", "https://cwwp2.dot.ca.gov/vm/loc/d6/ker5atgrapevineuc.htm"),
     ("Redding", "https://cwwp2.dot.ca.gov/vm/loc/d2/fawndale.htm"),
-    ("Mt Shasta", "https://cwwp2.dot.ca.gov/vm/loc/d2/centralmtshasta.htm"),
-    ("Weed", "https://cwwp2.dot.ca.gov/vm/loc/d2/southweed.htm"),
-    ("Oregon", "https://tripcheck.com/Pages/Mountain-Passes/siskiyou-summit"),
+    ("Mt. Shasta", "https://cwwp2.dot.ca.gov/vm/loc/d2/centralmtshasta.htm"),
+    ("Siskiyou Summit", "https://tripcheck.com/Pages/Mountain-Passes/siskiyou-summit"),
 ]
-ALERTS = {  # NWS event -> short label, worst first
-    "Blizzard Warning": "BLIZZARD", "Ice Storm Warning": "ICE STORM", "Winter Storm Warning": "WINTER STORM",
-    "High Wind Warning": "HIGH WIND", "Flash Flood Warning": "FLASH FLOOD", "Flood Warning": "FLOODING",
-    "Winter Storm Watch": "winter storm watch", "High Wind Watch": "high wind watch",
-    "Winter Weather Advisory": "snow advisory", "Wind Advisory": "wind advisory",
-    "Dense Fog Advisory": "dense fog", "Freezing Fog Advisory": "freezing fog", "Flood Watch": "flood watch",
-}
+WIND = ["High Wind Warning", "High Wind Watch", "Wind Advisory"]
+SNOW = ["Blizzard Warning", "Ice Storm Warning", "Winter Storm Warning", "Winter Storm Watch", "Winter Weather Advisory"]
+FLOOD = ["Flash Flood Warning", "Flood Warning", "Flood Watch"]
+FOG = ["Dense Fog Advisory", "Freezing Fog Advisory"]
+WARNED = {"Blizzard Warning", "Ice Storm Warning", "Winter Storm Warning"}
 
 
 def when(iso, now):
     t = datetime.fromisoformat(iso).astimezone(PT)
-    clock = f"{t:%-I%p}"
-    return clock if t.date() == now.date() else f"{t:%a} {clock}"
+    return f"{t:%a} {t:%-I%p}"
 
 
-def alert_words(found, now):
-    out = []
-    for event in sorted(found, key=list(ALERTS).index)[:2]:
-        start, end = found[event]
-        span = ""
-        if start and datetime.fromisoformat(start) > now:
-            span = " " + when(start, now) + ("-" + when(end, now) if end else "")
-        elif end:
-            span = " til " + when(end, now)
-        out.append(ALERTS[event] + span)
-    return out
+def span(a, now):
+    start, end = a.get("onset"), a.get("ends") or a.get("expires")
+    if start and datetime.fromisoformat(start) > now:
+        if not end:
+            return when(start, now) + " on"
+        first, last = when(start, now), when(end, now)
+        return f"{first} to {last.split()[1] if last.split()[0] == first.split()[0] else last}"
+    return "until " + when(end, now) if end else "now"
+
+
+def worst(alerts, names):
+    hits = [a for a in alerts if a["event"] in names]
+    return min(hits, key=lambda a: names.index(a["event"])) if hits else None
+
+
+def alert_gust(a):
+    text = " ".join(a["description"].split())
+    n = [int(x) for m in re.findall(r"gust(?:s|ing)?(?: as high as| up to| of| to)? (\d+)(?: to (\d+))? mph", text) for x in m if x]
+    return max(n) if n else 0
+
+
+def alert_snow(a):
+    """Largest total in the warning text, such as '2 to 4 feet of snow'."""
+    text = " ".join(a["description"].split())
+    best = None
+    for lo, hi, unit in re.findall(r"accumulations? (?:of |between |up to )?(\d+)(?: (?:to|and) (\d+))? (inch|feet|foot)", text):
+        size = int(hi or lo) * (1 if unit == "inch" else 12)
+        if best is None or size > best[0]:
+            best = (size, (f"{lo} to {hi}" if hi else f"Up to {lo}") + (" inches" if unit == "inch" else " feet") + " of snow")
+    return best[1] if best else "Snow"
 
 
 def snow_inches(text):
-    """Largest new-snow amount in a forecast period, as (low, high) inches."""
+    """New snow in one forecast period, as (low, high) inches."""
     m = re.search(r"snow accumulation of (?:around )?(\w+)(?: to (\w+))? inch", text)
     if not m:
         return None
@@ -64,19 +80,17 @@ def snow_inches(text):
     return (n[0], n[-1]) if n and None not in n else None
 
 
-def segment(points, now):
-    found, temps, gusts, snows, texts = {}, [], [], [], []
+def segment(points, now, rollover=False):
+    """Plain sentences for one stretch, its flooding note, and whether a winter storm warning covers it."""
+    alerts, temps, gusts, snows, texts = [], [], [], [], []
     for p in points:
-        for f in get("https://api.weather.gov/alerts/active?point=" + p)["features"]:
-            a = f["properties"]
-            if a["event"] in ALERTS:
-                found.setdefault(a["event"], (a.get("onset"), a.get("ends") or a.get("expires")))
+        alerts += [f["properties"] for f in get("https://api.weather.gov/alerts/active?point=" + p)["features"]]
         url = get("https://api.weather.gov/points/" + p)["properties"]["forecast"]
         cutoff = now + timedelta(hours=24)
-        ahead = [x for x in get(url)["properties"]["periods"] if datetime.fromisoformat(x["startTime"]) < cutoff
-                 and datetime.fromisoformat(x["endTime"]) > now + timedelta(hours=2)]
         total = [0, 0]
-        for x in ahead:
+        for x in get(url)["properties"]["periods"]:
+            if datetime.fromisoformat(x["startTime"]) >= cutoff or datetime.fromisoformat(x["endTime"]) <= now + timedelta(hours=2):
+                continue
             d = x["detailedForecast"]
             temps.append(x["temperature"])
             gusts += [int(g) for g in re.findall(r"gusts as high as (\d+)", d)]
@@ -85,60 +99,80 @@ def segment(points, now):
                 total = [total[0] + s[0], total[1] + s[1]]
             texts.append(d.lower())
         snows.append(total)
-    bits = alert_words(found, now)
+    text = " ".join(texts)
+    out = []
+    snow, wind, flood, fog = (worst(alerts, k) for k in (SNOW, WIND, FLOOD, FOG))
     low, high = max(snows, key=lambda s: s[1])
-    alltext = " ".join(texts)
-    if high:
-        bits.append(f"snow {low}-{high} in" if low != high else f"snow {high} in")
-    elif re.search(r"\bsnow\b", alltext):
-        bits.append("rain/snow mix")
-    elif "thunderstorm" in alltext:
-        bits.append("rain, t-storms")
-    elif "rain" in alltext:
-        bits.append("rain")
-    elif "fog" in alltext:
-        bits.append("fog")
-    else:
-        bits.append("dry")
-    if gusts and max(gusts) >= 25:
-        bits.append(f"gusts {max(gusts)} mph")
-    bits.append(f"{min(temps)}-{max(temps)}F")
-    return ", ".join(bits)
+    if snow:
+        ice = snow["event"] == "Ice Storm Warning"
+        out.append(("ICE STORM" if ice else alert_snow(snow)) + (" possible" if "Watch" in snow["event"] else "") + f", {span(snow, now)}.")
+    elif high:
+        out.append(f"{low} to {high} inches of snow today." if low != high else f"About {high} in of snow today.")
+    elif re.search(r"\bsnow\b", text):
+        out.append("Rain and snow mix.")
+    gust = max([alert_gust(wind) if wind else 0] + gusts)
+    if wind:
+        out.append(f"Gusts to {gust} mph" + (" possible" if "Watch" in wind["event"] else "") + f", {span(wind, now)}.")
+    elif gust >= 30:
+        out.append(f"Gusts to {gust} mph.")
+    if rollover and wind and gust >= 50:
+        out.append("High rollover risk.")
+    water = (("FLOODING" if "Warning" in flood["event"] else "Flooding possible") + f", {span(flood, now)}.") if flood else ""
+    if fog:
+        out.append(("Freezing" if "Freezing" in fog["event"] else "Dense") + " fog.")
+    if not out and not water:
+        out.append("Rain." if "rain" in text else "Dry.")
+    if snow and snow["event"] in WARNED:
+        out.append("I-5 may close.")
+    return " ".join(out), water, bool(snow and snow["event"] in WARNED)
 
 
 def chains():
-    worst = None
+    top = None
     for x in get("https://cwwp2.dot.ca.gov/data/d2/cc/ccStatusD02.json", {"User-Agent": UA["User-Agent"]})["data"]:
         c = x["cc"]
         st = c["statusData"]["status"]
         if c["location"]["route"] == "I-5" and (st in CHAIN_LABEL or st == "VS"):
             rank = {"VS": 0, "R-1": 1, "R-2": 2, "R-3": 3, "R-4": 4}[st]
-            if worst is None or rank > worst[0]:
-                worst = (rank, st, c["location"]["nearbyPlace"])
-    if not worst:
+            if top is None or rank > top[0]:
+                top = (rank, st, c["location"]["nearbyPlace"])
+    if not top:
         return ""
-    return f"- Chains being checked near {worst[2]}" if worst[1] == "VS" else f"- I-5 near {worst[2]}: {CHAIN_LABEL[worst[1]]}"
+    return f"Chains are being checked near {top[2]}." if top[1] == "VS" else f"I-5 near {top[2]}: {CHAIN_LABEL[top[1]]}."
 
 
 def portland_section(now=None):
     now = now or datetime.now(PT)
     if now.date() > LAST_DAY:
         return ""
-    lines = []
+    lines, storm, valley = [], False, []
     for name, points in SEGMENTS:
         try:
-            lines.append(f"- {name}: {segment(points, now)}")
+            words, water, warned = segment(points, now, rollover=name.startswith("Stockton"))
+            if name in VALLEY and water:  # one flooding line for the whole valley
+                valley.append(water)
+                water, words = "", words or "See Central Valley."
+            lines.append(f"\u2022 {name}: " + " ".join(x for x in (words, water) if x))
+            if name == VALLEY[-1] and valley:
+                lines.append("\u2022 Central Valley: " + " ".join(dict.fromkeys(valley)))
+            storm = storm or warned
         except Exception as e:  # never block the daily send
             print("portland source failed:", name, e)
     if not lines:
         return ""
     try:
-        lines += [c for c in [chains()] if c]
+        chain = chains()
     except Exception as e:
         print("chain source failed:", e)
-    # Blank lines between areas and sections: these lines wrap on a phone and run together otherwise.
-    return "PORTLAND TEAMS, I-5 NORTH\n\nWHAT IS AHEAD (next 24 hrs, Pacific):\n\n" + "\n\n".join(lines) + \
-        "\n\nCall 511 for closures.\n\nCAMERAS:\n" + "\n".join(f"{n} {u}" for n, u in CAMS)
+        chain = ""
+    parts = [("STORM ALERT" if storm else "ROAD UPDATE") + ": SOCAL TO PORTLAND (I-5 NORTH)"]
+    if storm:  # only while a winter storm warning covers I-5
+        parts.append("If you have not left: Stay put until dispatch clears you.\n"
+                     "If you are on the road: Stop at the next safe place and call dispatch. "
+                     "Do not go north of Redding until dispatch clears you.")
+    parts += ["WHAT IS AHEAD", "\n".join(lines), "LIVE CAMERAS", "\n".join(f"\u2022 {n}: {u}" for n, u in CAMS),
+              " ".join(x for x in ("Carry chains.", chain, "Call 511 for closures.") if x)]
+    return "\n\n".join(parts)
 
 
 if __name__ == "__main__":

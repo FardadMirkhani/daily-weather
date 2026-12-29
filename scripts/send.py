@@ -17,9 +17,9 @@ def read(name):
 SAFETY = read("safety-message.txt")
 SUBJECT = read("subject-line.txt")  # shown in parentheses at the top; leave the file empty for none
 
-MAX_TEXT = 1590
+MAX_TEXT = 1600
 
-def compose(today, with_portland=True):
+def compose(today, with_portland=True, limit=MAX_TEXT):
     """Date, road alerts, Portland detail (while it is on) and the safety message, which is never cut off."""
     portland = ""
     if with_portland:
@@ -36,10 +36,11 @@ def compose(today, with_portland=True):
     while True:
         text = "\n\n".join(x for x in (f"{today:%a %b %-d, %Y}\n\n" + "\n".join(lines) if lines else f"{today:%a %b %-d, %Y}",
                                        portland, SAFETY) if x)
-        if len(text) <= MAX_TEXT or not lines:
+        if len(text) <= limit or not lines:
             break
-        lines = lines[:-1] if len(lines) > 2 else []
-    if len(text) > MAX_TEXT:
+        keep = [l for l in lines if not l.startswith("- +")]  # drop one alert and say there are more
+        lines = keep[:-1] + ["- + more, check 511 before you roll"] if len(keep) > 2 else []
+    if len(text) > limit and portland:
         return compose(today, False)
     return text
 
@@ -108,15 +109,17 @@ def main():
         if not ids:
             sys.exit(f"Group {name!r} not found")
         msg["groupIds"] = ids
-    try:
-        print(call("POST", "/messages", msg))
-    except SystemExit as e:
-        # Only a 400-type refusal is retried (nothing was sent), with the usual shorter text.
-        if " failed: 4" not in str(e):
-            raise
-        print(e, "\nRetrying with the short text.")
-        msg["message"] = ("TEST - " if os.environ.get("TO_NUMBER") else "") + compose(today, False)
-        print(call("POST", "/messages", msg))
+    prefix = "TEST - " if os.environ.get("TO_NUMBER") else ""
+    # A 400-type refusal means nothing was sent, so try a shorter text, then the usual one without Portland.
+    for shorter in (lambda: compose(today, limit=1490), lambda: compose(today, False), None):
+        try:
+            print(call("POST", "/messages", msg))
+            return
+        except SystemExit as e:
+            if " failed: 4" not in str(e) or shorter is None:
+                raise
+            print(e, "\nRetrying with a shorter text.")
+            msg["message"] = prefix + shorter()
 
 def main_twilio():
     import twilio_send
