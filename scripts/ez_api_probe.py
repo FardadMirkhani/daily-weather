@@ -8,7 +8,7 @@ while True:
     for c in d.get("content", []):
         key = s.namekey(c.get("firstName"), c.get("lastName"))
         if key in s.KEEP_NAMES | s.HOLD_NAMES or s.kept_phone(s.digits(c.get("phoneNumber"))) or c.get("optOut"):
-            lines.append(f"{key} | in Drivers: {any(str(g.get('id')) == s.GROUP_ID for g in c.get('groups') or [])} | optOut: {c.get('optOut')}")
+            lines.append(f"{key} | {c.get('firstName')} {c.get('lastName')} | in Drivers: {any(str(g.get('id')) == s.GROUP_ID for g in c.get('groups') or [])} | optOut: {c.get('optOut')}")
     if d.get("last", True): break
     page += 1
 st, d = s.ez("GET", "/message-reports/326015223003")
