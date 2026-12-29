@@ -62,6 +62,9 @@ def alert_gust(a):
 def alert_snow(a):
     """Largest total in the warning text, such as '2 to 4 feet of snow'."""
     text = " ".join(a["description"].split())
+    road = re.search(r"(\w+) to (\w+) (inches|feet) of snow on (?:I-5|Interstate 5)", text)  # the highway's own total wins
+    if road:
+        return f"{road[1].replace('One', '1')} to {road[2]} {road[3]} of snow"
     best = None
     for lo, hi, unit in re.findall(r"accumulations? (?:of |between |up to )?(\d+)(?: (?:to|and) (\d+))? (inch|feet|foot)", text):
         size = int(hi or lo) * (1 if unit == "inch" else 12)
