@@ -1,0 +1,24 @@
+name: Closure check
+on:
+  push:
+    branches: [claude/closure-check]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Read the page and print tomorrow's text (nothing is sent)
+        working-directory: scripts
+        run: |
+          python - <<'PY'
+          import closures, send
+          from datetime import datetime
+          page = closures.fetch()
+          print(page[:7000]); print(closures.parse(page))
+          t = send.compose(datetime.now()); print(t); print("LENGTH", len(t))
+          PY
