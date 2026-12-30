@@ -3,12 +3,15 @@
 Sources (free, no key):
   - NWS active alerts (api.weather.gov): blizzard / winter storm / ice / high wind / dust
     warnings whose area touches a major interstate corridor.
+  - Caltrans road information page (closures.py): freeways closed, or closed to tractor-trailers.
   - Caltrans chain controls (cwwp2.dot.ca.gov): chains required on I-5 / I-80 / I-15 etc.
 """
 import json, math, urllib.request
+import closures
 
 UA = {"User-Agent": "daily-weather-broadcast (truck safety text)", "Accept": "application/geo+json"}
 MAX_LINES = 6
+CHECK_I5 = "I-5 closures are not listed here: check roads.dot.ca.gov or 511"
 
 # Waypoints (lat, lon, place) along each major corridor; points are interpolated between them.
 CORRIDORS = {
@@ -177,7 +180,7 @@ def chain_lines():
             route = loc["route"]
             if route == "I-40" and loc.get("nearbyPlace") == "Truckee":   # Caltrans data quirk: Donner is I-80
                 route = "I-80"
-            if route not in CORRIDORS or st not in CHAIN_LABEL:
+            if route not in CORRIDORS or st not in CHAIN_LABEL or route == "I-5" and st == "R-4":  # see closures.alerts
                 continue
             place = loc["nearbyPlace"].title()
             k = route
@@ -188,13 +191,15 @@ def chain_lines():
 
 def road_section():
     lines = []
-    for fn in (chain_lines, weather_lines):
+    for fn in (closures.alerts, chain_lines, weather_lines):
         try:
             lines += fn()
         except Exception as e:  # never block the daily send
             print("road source failed:", fn.__name__, e)
     if not lines:
         return ""
+    if any("CLOSED" in l for l in lines):  # so nobody reads a missing I-5 line as an open road
+        lines.insert(sum("CLOSED" in l for l in lines), CHECK_I5)
     extra = len(lines) - MAX_LINES
     lines = lines[:MAX_LINES] + ([f"+{extra} more, check 511 before you roll"] if extra > 0 else [])
     return "ROAD ALERTS:\n" + "\n".join("- " + l for l in lines)

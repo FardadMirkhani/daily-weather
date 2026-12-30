@@ -6,9 +6,10 @@ controls. Runs only through LAST_DAY; after that the daily text goes back to nor
 import re
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
-from roads import CHAIN_LABEL, UA, get
+from roads import CHAIN_LABEL, CHECK_I5, UA, get
 
 LAST_DAY = date(2027, 1, 3)
+MAX_SECTION = 1130  # leaves room in the 1,600-character text for the road alerts and safety message
 PT = ZoneInfo("America/Los_Angeles")
 SEGMENTS = [  # label, points checked (the worst one counts)
     ("Grapevine", ["34.80,-118.88", "34.94,-118.93"]),
@@ -125,8 +126,6 @@ def segment(points, now, rollover=False):
         out.append(("Freezing" if "Freezing" in fog["event"] else "Dense") + " fog.")
     if not out and not water:
         out.append("Rain." if "rain" in text else "Dry.")
-    if snow and snow["event"] in WARNED:
-        out.append("Closures possible.")
     if temps:
         out.append(f"{min(temps)}-{max(temps)}F.")
     return " ".join(out), water, bool(snow and snow["event"] in WARNED)
@@ -140,9 +139,11 @@ def chains():
         st, place = c["statusData"]["status"], c["location"]["nearbyPlace"]
         if c["location"]["route"] == "I-5" and (st in CHAIN_LABEL or st == "VS") and place not in spots.get(st, []):
             spots.setdefault(st, []).append(place)
-    words = [f"{CHAIN_LABEL[st]} near " + ", ".join(spots[st]) for st in ("R-4", "R-3", "R-2", "R-1") if st in spots]
+    words = [f"{CHAIN_LABEL[st]} near " + ", ".join(spots[st]) for st in ("R-3", "R-2", "R-1") if st in spots]
     if "VS" in spots:
-        words.append("Trucks checked for chains near " + ", ".join(spots["VS"]))
+        words.append("must have chains to pass " + ", ".join(spots["VS"]))
+    if not words and "R-4" in spots:
+        return ""
     return "; ".join(words) + "." if words else "None required right now on I-5 in N. California."
 
 
@@ -169,12 +170,22 @@ def portland_section(now=None):
     except Exception as e:
         print("chain source failed:", e)
         chain = ""
-    # Conditions only. Never tell drivers to wait, stay put, turn back or call dispatch (Reza, Dec 29 2026).
-    parts = ["ROAD CONDITIONS: SOCAL TO PORTLAND (I-5 NORTH)"]
-    parts += ["WHAT IS AHEAD", "\n".join(lines), "LIVE CAMERAS", "\n".join(f"\u2022 {n}: {u}" for n, u in CAMS),
-              "CHAINS", "\n".join("\u2022 " + x for x in (chain, "Carry chains. Road info: 511.") if x),
-              "Proceed with caution. Use your judgment."]
-    return "\n\n".join(parts)
+    # Conditions only. Never tell drivers to wait, stay put, turn back or call dispatch, and no I-5 closures: the
+    # Portland run has no other way around, so the text says where to check them instead (Reza, Dec 29 2026).
+    def build():
+        parts = ["ROAD CONDITIONS: SOCAL TO PORTLAND (I-5 NORTH)",
+                 "WHAT IS AHEAD", "\n".join(lines),
+                 "LIVE CAMERAS", "\n".join(f"\u2022 {n}: {u}" for n, u in CAMS),
+                 "CHAINS", "\n".join("\u2022 " + x for x in (chain, "Carry chains.", CHECK_I5 + ".") if x),
+                 "Proceed with caution. Use your judgment."]
+        return "\n\n".join(parts)
+
+    # Too long: drop the least important words first (the doubles note is in the safety message too).
+    for old in (r" Strong crosswinds, use care with doubles\.", r" (?:[4-9]\d|1\d\d)-\d+F\.$", r"^\u2022 [^:]+: (?:Rain|Dry)\.(?: \d+-\d+F\.)?$", r" \d+-\d+F\.$"):
+        if len(build()) <= MAX_SECTION:
+            break
+        lines = [x for x in (re.sub(old, "", x) for x in lines) if x]
+    return build()
 
 
 if __name__ == "__main__":
