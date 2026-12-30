@@ -19,6 +19,11 @@ SUBJECT = read("subject-line.txt")  # shown in parentheses at the top; leave the
 
 MAX_TEXT = 1600
 
+def temporary(lines):
+    """Reza's words after a closure (Dec 30 2026): once, after the last one, to keep the text short."""
+    last = max([i for i, l in enumerate(lines) if "CLOSED" in l], default=None)
+    return [l + " - closures are typically temporary, check for updates" if i == last else l for i, l in enumerate(lines)]
+
 def compose(today, with_portland=True, limit=MAX_TEXT):
     """Date, road alerts, Portland detail (while it is on) and the safety message, which is never cut off."""
     portland = ""
@@ -36,7 +41,7 @@ def compose(today, with_portland=True, limit=MAX_TEXT):
     # Reza's spacing: heading, blank line, bullets with no gaps, blank line before the next heading.
     lines = roads.replace("ROAD ALERTS:\n", "ROAD ALERTS\n\n").replace("\n- ", "\n\u2022 ").split("\n") if roads else []
     while True:
-        text = "\n\n".join(x for x in (note, f"{today:%a %b %-d, %Y}\n\n" + "\n".join(lines) if lines else f"{today:%a %b %-d, %Y}",
+        text = "\n\n".join(x for x in (note, f"{today:%a %b %-d, %Y}\n\n" + "\n".join(temporary(lines)) if lines else f"{today:%a %b %-d, %Y}",
                                        portland, SAFETY) if x)
         if len(text) <= limit or not lines:
             break
