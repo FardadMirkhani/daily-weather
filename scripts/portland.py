@@ -121,7 +121,7 @@ def segment(points, now, rollover=False):
         out.append(f"Gusts to {gust} mph.")
     if rollover and wind and gust >= 50:
         out.append("Strong crosswinds, use care with doubles.")
-    water = (("FLOODING" if "Warning" in flood["event"] else "Flooding possible") + f", {span(flood, now)}.") if flood else ""
+    water = (("POSSIBLE FLOODING" if "Warning" in flood["event"] else "Possible flooding") + f", {span(flood, now)}.") if flood else ""
     if fog:
         out.append(("Freezing" if "Freezing" in fog["event"] else "Dense") + " fog.")
     if not out and not water:
