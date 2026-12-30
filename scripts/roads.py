@@ -6,7 +6,7 @@ Sources (free, no key):
   - Caltrans road information page (closures.py): freeways closed, or closed to tractor-trailers.
   - Caltrans chain controls (cwwp2.dot.ca.gov): chains required on I-5 / I-80 / I-15 etc.
 """
-import json, math, urllib.request
+import json, math, time, urllib.request
 import closures
 
 UA = {"User-Agent": "daily-weather-broadcast (truck safety text)", "Accept": "application/geo+json"}
@@ -78,8 +78,14 @@ CHAIN_LABEL = {"R-1": "chains/snow tires req", "R-2": "CHAINS REQUIRED", "R-3": 
 
 def get(url, headers=UA):
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=45) as r:
-        return json.loads(r.read())
+    for left in (2, 1, 0):  # the weather service sometimes answers 500 once; without a second try a stretch goes missing
+        try:
+            with urllib.request.urlopen(req, timeout=45) as r:
+                return json.loads(r.read())
+        except OSError as e:
+            if not left or getattr(e, "code", 500) < 500:
+                raise
+            time.sleep(5)
 
 
 def corridor_points(wps, step_km=12):
