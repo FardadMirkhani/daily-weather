@@ -1,14 +1,16 @@
 """Portland (I-5 north) detail for the daily text: what is ahead today and tonight, plus camera links.
 
 Built fresh each morning from National Weather Service warnings and forecasts and Caltrans chain
-controls. Runs only through LAST_DAY; after that the daily text goes back to normal by itself.
+controls and closures. Runs only through LAST_DAY; after that the daily text goes back to normal by itself.
 """
 import re
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
+import closures
 from roads import CHAIN_LABEL, UA, get
 
 LAST_DAY = date(2027, 1, 3)
+MAX_SECTION = 1130  # leaves room in the 1,600-character text for the road alerts and safety message
 PT = ZoneInfo("America/Los_Angeles")
 SEGMENTS = [  # label, points checked (the worst one counts)
     ("Grapevine", ["34.80,-118.88", "34.94,-118.93"]),
@@ -142,7 +144,7 @@ def chains():
             spots.setdefault(st, []).append(place)
     words = [f"{CHAIN_LABEL[st]} near " + ", ".join(spots[st]) for st in ("R-4", "R-3", "R-2", "R-1") if st in spots]
     if "VS" in spots:
-        words.append("Trucks checked for chains near " + ", ".join(spots["VS"]))
+        words.append("must have chains to pass " + ", ".join(spots["VS"]))
     return "; ".join(words) + "." if words else "None required right now on I-5 in N. California."
 
 
@@ -170,11 +172,24 @@ def portland_section(now=None):
         print("chain source failed:", e)
         chain = ""
     # Conditions only. Never tell drivers to wait, stay put, turn back or call dispatch (Reza, Dec 29 2026).
-    parts = ["ROAD CONDITIONS: SOCAL TO PORTLAND (I-5 NORTH)"]
-    parts += ["WHAT IS AHEAD", "\n".join(lines), "LIVE CAMERAS", "\n".join(f"\u2022 {n}: {u}" for n, u in CAMS),
-              "CHAINS", "\n".join("\u2022 " + x for x in (chain, "Carry chains. Road info: 511.") if x),
-              "Proceed with caution. Use your judgment."]
-    return "\n\n".join(parts)
+    shut = closures.portland()  # trucks turned back or traffic held right now comes first
+    if any(x.startswith("CLOSED") for x in shut):
+        lines = [x.replace(" Closures possible.", "") for x in lines]
+
+    def build():
+        parts = ["ROAD CONDITIONS: SOCAL TO PORTLAND (I-5 NORTH)",
+                 "WHAT IS AHEAD", "\n".join(["\u2022 " + x for x in shut] + lines),
+                 "LIVE CAMERAS", "\n".join(f"\u2022 {n}: {u}" for n, u in CAMS),
+                 "CHAINS", "\n".join("\u2022 " + x for x in (chain, "Carry chains. Road info: 511.") if x),
+                 "Proceed with caution. Use your judgment."]
+        return "\n\n".join(parts)
+
+    # Too long: drop the least important words first (the doubles note is in the safety message too).
+    for old in (r" Strong crosswinds, use care with doubles\.", r" (?:[4-9]\d|1\d\d)-\d+F\.$", r"^\u2022 [^:]+: (?:Rain|Dry)\.(?: \d+-\d+F\.)?$", r" \d+-\d+F\.$"):
+        if len(build()) <= MAX_SECTION:
+            break
+        lines = [x for x in (re.sub(old, "", x) for x in lines) if x]
+    return build()
 
 
 if __name__ == "__main__":

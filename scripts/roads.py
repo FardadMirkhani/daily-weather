@@ -3,9 +3,11 @@
 Sources (free, no key):
   - NWS active alerts (api.weather.gov): blizzard / winter storm / ice / high wind / dust
     warnings whose area touches a major interstate corridor.
+  - Caltrans road information page (closures.py): freeways closed, or closed to tractor-trailers.
   - Caltrans chain controls (cwwp2.dot.ca.gov): chains required on I-5 / I-80 / I-15 etc.
 """
 import json, math, urllib.request
+import closures
 
 UA = {"User-Agent": "daily-weather-broadcast (truck safety text)", "Accept": "application/geo+json"}
 MAX_LINES = 6
@@ -188,7 +190,7 @@ def chain_lines():
 
 def road_section():
     lines = []
-    for fn in (chain_lines, weather_lines):
+    for fn in (closures.alerts, chain_lines, weather_lines):
         try:
             lines += fn()
         except Exception as e:  # never block the daily send
